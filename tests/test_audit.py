@@ -1,0 +1,64 @@
+import polars as pl
+
+from dz_skill_gap.data.audit import (
+    compute_matching_split_stats,
+    detect_language,
+    is_tech_job,
+)
+
+
+def test_detect_language_french_english_mixed_and_other() -> None:
+    fr_text = (
+        "Nous recherchons un développeur avec une solide expérience en Java et dans la gestion."
+    )
+    en_text = "We are looking for a developer with strong experience in Python for our team."
+    mixed_text = (
+        "Nous recherchons un engineer with strong experience dans la conception and the deployment."
+    )
+    assert detect_language(fr_text) == "fr"
+    assert detect_language(en_text) == "en"
+    assert detect_language(mixed_text) == "mixed"
+    assert detect_language("Java SQL Docker") == "other"
+
+
+def test_is_tech_job_distinguishes_bilingual_tech_and_non_tech() -> None:
+    assert is_tech_job("Ingénieur Développeur Java JEE Full Stack", None, "Spring Hibernate VueJS")
+    assert is_tech_job("Data Engineer", None, "Python Spark SQL")
+    assert is_tech_job("DevOps Engineer", "Full-stack Engineering", "")
+    assert is_tech_job("Ingénieur", "Engineering", "Python, Docker, PostgreSQL, FastAPI")
+    assert not is_tech_job(
+        "Business Development Manager After Sales",
+        None,
+        "Développement commercial réseau après-vente automobile.",
+    )
+    assert not is_tech_job(
+        "Ingénieur En Génie Civil",
+        "Engineering",
+        "Suivi des travaux de chantier et béton armé.",
+    )
+    assert not is_tech_job(
+        "Responsable Développement Pharmaceutique",
+        None,
+        "Affaires réglementaires et enregistrement médicaments.",
+    )
+
+
+def test_compute_matching_split_stats_prevents_leakage_deterministically() -> None:
+    rows = [{"candidate_id": f"c{c}", "job_id": f"j{j}"} for c in range(30) for j in range(6)]
+    df = pl.DataFrame(rows)
+    first = compute_matching_split_stats(df)
+    second = compute_matching_split_stats(df)
+
+    assert first == second
+    assert first.candidate_overlap_count == 0
+    assert first.dual_job_overlap_count == 0
+    assert (
+        first.candidate_grouped_pairs.train
+        + first.candidate_grouped_pairs.val
+        + first.candidate_grouped_pairs.test
+    ) == 180
+    assert (
+        first.dual_disjoint_pairs.train
+        + first.dual_disjoint_pairs.val
+        + first.dual_disjoint_pairs.test
+    ) > 0

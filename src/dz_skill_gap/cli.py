@@ -4,6 +4,7 @@ from typing import Annotated
 import typer
 
 from dz_skill_gap import __version__
+from dz_skill_gap.data.audit import run_data_audit
 from dz_skill_gap.data.ingest import ingest_huggingface_datasets
 
 app = typer.Typer(
@@ -40,3 +41,19 @@ def ingest(
         typer.echo(f"matching_{name}={csv_path}")
     typer.echo(f"esco_dir={result.esco_dir}")
     typer.echo(f"algeria_eval_dir={result.algeria_eval_dir}")
+
+
+@app.command()
+def audit(
+    raw_dir: Annotated[
+        Path,
+        typer.Option("--raw-dir", help="Root directory containing raw datasets."),
+    ] = Path("data/raw"),
+    output: Annotated[
+        Path,
+        typer.Option("--output", help="Markdown report path."),
+    ] = Path("docs/data_audit.md"),
+) -> None:
+    """Profile raw datasets and generate the Markdown data audit report."""
+    report_path = run_data_audit(raw_dir=raw_dir, output_path=output)
+    typer.echo(f"audit_report={report_path}")
