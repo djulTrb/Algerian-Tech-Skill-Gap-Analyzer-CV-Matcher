@@ -57,7 +57,7 @@
 ## 3. Secondary Catalog, ESCO v1.2.1 & Real Algerian Eval Samples
 - **Kaggle 2025 role catalog:** 1,068 rows (219 roles) -> 758 tech rows (170 tech roles)
 - **ESCO v1.2.1:** 13,960 EN skills, 13,960 FR skills, 13,939 shared `conceptUri` links, 1,284 digital collection skills
-- **Real Algerian eval (`algeria_eval`):** 44 scraped Emploitic JDs (38 tech, 6 non-tech negative control)
+- **Real Algerian eval (`algeria_eval`):** 50 scraped Emploitic JDs (48 tech, 2 non-tech negative control)
 
 ## 4. Proposed Cleaned Schemas
 - `data/processed/canonical_skills.parquet`: `skill_uri`, `label_en`, `label_fr`, `alt_labels_en`, `alt_labels_fr`, `is_digital`, `aliases`, `dz_postings_count`

@@ -1,6 +1,9 @@
+from pathlib import Path
+
 import polars as pl
 
 from dz_skill_gap.data.audit import (
+    _count_algeria_eval_samples,
     compute_matching_split_stats,
     detect_language,
     is_tech_job,
@@ -82,3 +85,15 @@ def test_compute_matching_split_stats_prevents_leakage_deterministically() -> No
         + first.dual_disjoint_pairs.val
         + first.dual_disjoint_pairs.test
     ) > 0
+
+
+def test_count_algeria_eval_samples_parses_structured_jd_headings(tmp_path: Path) -> None:
+    content = (
+        "# Master Index\n\nIntro summary\n\n"
+        "### JD-01 — Développeur Java (Protid Systems)\n"
+        "Spring Boot, Hibernate, SQL.\n\n"
+        "### JD-02 — Data Analyst Python (CAN Hygiène)\n"
+        "Python, Power BI, SQL.\n"
+    )
+    (tmp_path / "algerian_job_descriptions_real.md").write_text(content, encoding="utf-8")
+    assert _count_algeria_eval_samples(tmp_path) == (2, 2)

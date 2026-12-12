@@ -203,6 +203,13 @@ def _extract_section_headline(lines: list[str]) -> str:
     return " ".join(lines[:2])
 
 
+def _split_eval_jd_sections(text: str) -> list[str]:
+    if re.search(r"(?m)^###\s+JD-\d+", text):
+        parts = re.split(r"(?m)^###\s+(?=JD-\d+)", text)
+        return [part.strip() for part in parts[1:] if part.strip()]
+    return [part.strip() for part in re.split(r"(?m)^#\s+", text) if part.strip()]
+
+
 def _count_algeria_eval_samples(algeria_eval_dir: Path) -> tuple[int, int]:
     md_files = sorted(algeria_eval_dir.glob("*.md"))
     if not md_files:
@@ -210,7 +217,7 @@ def _count_algeria_eval_samples(algeria_eval_dir: Path) -> tuple[int, int]:
     total = 0
     tech = 0
     for md_path in md_files:
-        sections = [s.strip() for s in re.split(r"(?m)^#\s+", md_path.read_text("utf-8")) if s]
+        sections = _split_eval_jd_sections(md_path.read_text("utf-8"))
         for section in sections:
             total += 1
             lines = [line.strip() for line in section.splitlines() if line.strip()]
