@@ -9,8 +9,16 @@ description = "Algerian Graduate Tech-Skill Gap Analyzer & Automated CV Matcher"
 requires-python = ">=3.11"
 dependencies = [
     "huggingface-hub>=0.25",
+    "numpy>=2.0",
     "polars>=1.15",
+    "pymupdf>=1.25",
     "typer>=0.12",
+]
+
+[project.optional-dependencies]
+ml = [
+    "sentence-transformers>=3.0",
+    "torch>=2.3",
 ]
 
 [project.scripts]
@@ -40,6 +48,10 @@ python_version = "3.11"
 strict = true
 disallow_any_explicit = true
 warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["pymupdf", "fitz", "sentence_transformers", "torch", "torch.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
