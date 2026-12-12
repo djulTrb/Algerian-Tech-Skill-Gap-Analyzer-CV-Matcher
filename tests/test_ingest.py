@@ -64,5 +64,6 @@ def test_ingest_huggingface_datasets_writes_expected_layout(tmp_path: Path) -> N
     assert set(result.matching_files.keys()) == set(MATCHING_FILES)
     assert result.esco_dir.is_dir()
     assert result.algeria_eval_dir.is_dir()
+    assert (tmp_path / "kaggle").is_dir()
     assert (EMPLOITIC_REPO_ID, shard_rel) in downloads
     assert (MATCHING_REPO_ID, "matches.csv") in downloads

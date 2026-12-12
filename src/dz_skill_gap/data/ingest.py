@@ -71,11 +71,13 @@ def list_emploitic_shards(lister: RepoFileLister | None = None) -> list[str]:
 
 
 def ensure_human_drop_dirs(raw_dir: Path) -> tuple[Path, Path]:
-    """Create directories for human-supplied ESCO CSVs and Algerian eval samples."""
+    """Create directories for human-supplied ESCO, Kaggle, and Algerian eval samples."""
     esco_dir = raw_dir / "esco"
     algeria_eval_dir = raw_dir / "algeria_eval"
+    kaggle_dir = raw_dir / "kaggle"
     esco_dir.mkdir(parents=True, exist_ok=True)
     algeria_eval_dir.mkdir(parents=True, exist_ok=True)
+    kaggle_dir.mkdir(parents=True, exist_ok=True)
     return esco_dir, algeria_eval_dir
 
 

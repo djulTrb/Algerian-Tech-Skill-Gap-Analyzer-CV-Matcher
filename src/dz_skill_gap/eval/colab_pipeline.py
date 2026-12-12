@@ -236,9 +236,8 @@ def run_gpu_embedding_pipeline(
     job_df = pl.read_parquet(splits_dir / "job.parquet")
     matches_df = pl.read_parquet(splits_dir / "matches.parquet")
     cand_test = matches_df.filter(pl.col("cand_split") == "test")
-    dual_test = cand_test.filter(pl.col("job_split") == "test")
     cand_scored = _score_matching_split(cand_test, cv_df, job_df, encoder, batch_size)
-    dual_scored = _score_matching_split(dual_test, cv_df, job_df, encoder, batch_size)
+    dual_scored = cand_scored.filter(pl.col("job_split") == "test")
     summaries: dict[str, dict[str, object]] = {
         "candidate_grouped_test": asdict(
             evaluate_ranking_predictions(cand_scored, "candidate_grouped_test")

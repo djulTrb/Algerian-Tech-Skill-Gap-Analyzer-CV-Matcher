@@ -31,8 +31,14 @@ def _apply_model_prefix(texts: Sequence[str], model_name: str, is_query: bool) -
 class SentenceTransformerEncoder:
     """Lazy-loading wrapper around SentenceTransformer for bilingual encoding."""
 
-    def __init__(self, model_name: str = DEFAULT_ENCODER_MODEL, device: str | None = None) -> None:
+    def __init__(
+        self,
+        model_name: str = DEFAULT_ENCODER_MODEL,
+        device: str | None = None,
+        max_seq_length: int = 1024,
+    ) -> None:
         try:
+            import torch
             from sentence_transformers import SentenceTransformer
         except ImportError as exc:
             raise ImportError(
@@ -40,7 +46,12 @@ class SentenceTransformerEncoder:
                 '`pip install -e ".[ml]"` before running neural encoding.'
             ) from exc
         self.model_name = model_name
-        self._model = SentenceTransformer(model_name, device=device)
+        use_cuda = (device is None and torch.cuda.is_available()) or (
+            device is not None and device.startswith("cuda")
+        )
+        model_kwargs: dict[str, object] = {"torch_dtype": torch.float16} if use_cuda else {}
+        self._model = SentenceTransformer(model_name, device=device, model_kwargs=model_kwargs)
+        self._model.max_seq_length = min(int(self._model.max_seq_length), max_seq_length)
 
     def encode(
         self,
