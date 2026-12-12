@@ -181,6 +181,28 @@ def audit_matching_benchmark(matching_dir: Path) -> MatchingAudit:
     )
 
 
+def _extract_section_headline(lines: list[str]) -> str:
+    for line in lines[:3]:
+        if line.startswith("http"):
+            return line
+    generic = {
+        "first",
+        "second",
+        "third",
+        "fourth",
+        "sixth",
+        "seventh",
+        "eighth",
+        "tenth",
+        "eleventh",
+        "another",
+    }
+    for line in lines:
+        if line.lower().rstrip(":") not in generic:
+            return line
+    return " ".join(lines[:2])
+
+
 def _count_algeria_eval_samples(algeria_eval_dir: Path) -> tuple[int, int]:
     md_files = sorted(algeria_eval_dir.glob("*.md"))
     if not md_files:
@@ -192,7 +214,7 @@ def _count_algeria_eval_samples(algeria_eval_dir: Path) -> tuple[int, int]:
         for section in sections:
             total += 1
             lines = [line.strip() for line in section.splitlines() if line.strip()]
-            headline = " ".join(lines[:3])
+            headline = _extract_section_headline(lines)
             if is_tech_job(headline, None, section):
                 tech += 1
     return total, tech

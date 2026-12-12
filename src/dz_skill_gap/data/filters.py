@@ -55,29 +55,47 @@ _EN_MARKERS = frozenset(
 )
 _WORD_RE = re.compile(r"[a-zàâçéèêëîïôûùüÿñæœ]+")
 _NON_TECH_TITLE_RE = re.compile(
-    r"\b(business develop\w*|after sales|réseaux? sociaux|social media|"
+    r"(?<![a-z0-9_+#.])("
+    r"business develop\w*|after sales|réseaux? sociaux|social media|"
     r"community manager|génie civil|civil engineer|hvac|hse|chantier|"
     r"comptab\w*|pharmaceuti\w*|commercial\w*|vente|recrutement|"
-    r"ressources humaines|marketing|copywriter|graphic designer)\b"
+    r"ressources humaines|marketing|copywriter|graphic designer"
+    r")(?![a-z0-9_+#])"
 )
 _TECH_TITLE_RE = re.compile(
-    r"\b(développ\w*|develop\w*|software|full[- ]?stack|back[- ]?end|"
-    r"front[- ]?end|devops|devsecops|data scientist|data engineer|"
+    r"(?<![a-z0-9_+#.])("
+    r"développeu\w*|developpeu\w*|developer\w*|"
+    r"(?:software|web|mobile|application|logiciel|full\s+stack|back\s+end|front\s+end|it)\s+"
+    r"(?:development|développement)|"
+    r"développement\s+(?:web|mobile|logiciel|applicatif|informatique)|"
+    r"software|full\s+stack|back\s+end|"
+    r"front\s+end|devops|devsecops|data scientist|data engineer|"
     r"data analyst|machine learning|deep learning|ai engineer|cloud|"
     r"cybersécurité|cybersecurity|pentest|ethical hacker|sysadmin|"
     r"administrateur syst[eè]mes?|administrateur r[eé]seaux?|"
     r"syst[eè]mes? d['’]information|informaticien|informatique|logiciel|"
-    r"erp|sap|odoo|business intelligence|scrum master|product owner|"
-    r"ui/ux|unity|java|python|typescript|javascript|php|laravel|react|"
-    r"angular|vue\.?js|node\.?js|spring|dotnet|\.net|sql|dba|database|"
-    r"r[eé]seau et infrastructure|network engineer|it support|helpdesk|"
-    r"technicien informatique|security analyst|qa engineer|bi analyst|"
-    r"site reliability|sre)\b"
+    r"erp|sap|odoo|windev|webdev|oracle|vmware|cisco|fortinet|"
+    r"active directory|sharepoint|power bi|business intelligence|"
+    r"scrum master|product owner|ui/ux|unity|java|python|typescript|"
+    r"javascript|php|laravel|symfony|react|angular|vue\.?js|node\.?js|"
+    r"nestjs|spring|dotnet|\.net|c#|c\+\+|sql|pl/sql|dba|database|"
+    r"r[eé]seau et infrastructure|network engineer|datacom|it auditor|"
+    r"it support|helpdesk|technicien informatique|security analyst|"
+    r"qa engineer|bi analyst|site reliability|sre"
+    r")(?![a-z0-9_+#]|\.[a-z0-9])"
 )
 _STACK_KEYWORD_RE = re.compile(
-    r"\b(python|java|javascript|typescript|docker|kubernetes|sql|postgresql|"
-    r"mysql|mongodb|react|angular|vue\.?js|spring|django|fastapi|flask|"
-    r"aws|azure|linux|git|ci/cd|rest\s*api|erp|sap|odoo|power\s*bi|node\.?js)\b"
+    r"(?<![a-z0-9_+#.])("
+    r"python|java|javascript|typescript|c#|c\+\+|\.net|asp\.net|sql|"
+    r"pl/sql|plsql|t\s*sql|postgresql|mysql|oracle|sql server|mongodb|"
+    r"nosql|redis|docker|kubernetes|k8s|react|next\.js|nextjs|angular|"
+    r"vue\.?js|vuejs|node\.?js|nodejs|nestjs|spring|hibernate|jsf|"
+    r"django|fastapi|flask|php|laravel|symfony|aws|azure|gcp|linux|git|"
+    r"gitlab|github|ci/cd|jenkins|ansible|terraform|vmware|cisco|ccna|"
+    r"fortinet|active directory|windev|webdev|merise|uml|talend|odoo|"
+    r"sap|power\s*bi|unity|flutter|react native|pytorch|tensorflow|"
+    r"core banking|bgp|ospf|vlan|mpls|siem|soc"
+    r")(?![a-z0-9_+#]|\.[a-z0-9])"
 )
 _CURATED_TECH_TERMS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     (label, re.compile(pattern))
@@ -111,6 +129,10 @@ _CURATED_TECH_TERMS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
 )
 
 
+def _normalize_text_for_matching(text: str) -> str:
+    return re.sub(r"[-_·,;()]+", " ", text.lower())
+
+
 def detect_language(text: str) -> str:
     """Classify text into 'fr', 'en', 'mixed', or 'other' using lexical markers."""
     tokens = _WORD_RE.findall(text.lower())
@@ -129,13 +151,14 @@ def is_tech_job(title: str, category: str | None, description: str = "") -> bool
     """Return True when a job posting represents a software, data, IT, or cloud role."""
     if category in _TECH_CATEGORIES:
         return True
-    title_lower = title.lower()
-    if _NON_TECH_TITLE_RE.search(title_lower):
-        return False
-    if _TECH_TITLE_RE.search(title_lower):
-        return True
-    stack_hits = {m.group(0) for m in _STACK_KEYWORD_RE.finditer(description.lower())}
-    return len(stack_hits) >= 2
+    norm_title = _normalize_text_for_matching(title)
+    norm_combined = _normalize_text_for_matching(f"{title}\n{description}")
+    stack_hits = {match.group(0) for match in _STACK_KEYWORD_RE.finditer(norm_combined)}
+    title_is_tech = bool(_TECH_TITLE_RE.search(norm_title))
+    title_is_non_tech = bool(_NON_TECH_TITLE_RE.search(norm_title))
+    if title_is_non_tech and not title_is_tech:
+        return len(stack_hits) >= 3
+    return title_is_tech or len(stack_hits) >= 2
 
 
 def assign_grouped_split(

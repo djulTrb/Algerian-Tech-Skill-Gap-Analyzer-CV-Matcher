@@ -6,10 +6,12 @@ from pathlib import Path
 import polars as pl
 
 from dz_skill_gap.taxonomy.aliases import (
+    AMBIGUOUS_BARE_LABELS,
     CURATED_TECH_SPECS,
     EXTENSION_URI_PREFIX,
-    CuratedSkillSpec,
+    is_umbrella_label,
 )
+from dz_skill_gap.taxonomy.dz_enterprise_specs import CuratedSkillSpec
 
 _WHITESPACE_RE = re.compile(r"\s+")
 _PAREN_SUFFIX_RE = re.compile(r"\s*\([^)]*\)\s*$")
@@ -26,6 +28,7 @@ class CanonicalSkill:
     aliases: tuple[str, ...]
     is_digital: bool
     source: str
+    is_umbrella: bool = False
 
 
 def normalize_skill_text(text: str) -> str:
@@ -91,6 +94,32 @@ def _curated_specs_by_esco_label() -> dict[str, CuratedSkillSpec]:
     }
 
 
+def _safe_stripped_parenthetical(label: str) -> str | None:
+    base = _PAREN_SUFFIX_RE.sub("", label).strip()
+    if not base or base.lower() == label.lower():
+        return None
+    folded = fold_skill_key(base)
+    if len(folded) < 3 or folded in AMBIGUOUS_BARE_LABELS:
+        return None
+    return base
+
+
+def _build_esco_aliases(
+    label_en: str,
+    label_fr: str,
+    is_digital: bool,
+    spec: CuratedSkillSpec | None,
+) -> list[str]:
+    aliases: list[str] = list(spec.aliases) if spec is not None else []
+    if not is_digital:
+        return list(dict.fromkeys(aliases))
+    for label in (label_en, label_fr):
+        base = _safe_stripped_parenthetical(label)
+        if base is not None:
+            aliases.append(base)
+    return list(dict.fromkeys(aliases))
+
+
 def _collect_esco_rows(
     en_records: dict[str, tuple[str, tuple[str, ...]]],
     fr_records: dict[str, tuple[str, tuple[str, ...]]],
@@ -102,18 +131,10 @@ def _collect_esco_rows(
     for uri, (label_en, alts_en) in en_records.items():
         label_fr, alts_fr = fr_records.get(uri, (label_en, ()))
         spec = curated_by_label.get(fold_skill_key(label_en))
-        is_digital = uri in digital_uris or spec is not None
-        aliases: list[str] = []
         if spec is not None:
             matched_slugs.add(spec.slug)
-            aliases.extend(spec.aliases)
-        if is_digital:
-            base_en = _PAREN_SUFFIX_RE.sub("", label_en).strip()
-            base_fr = _PAREN_SUFFIX_RE.sub("", label_fr).strip()
-            if base_en and base_en.lower() != label_en.lower():
-                aliases.append(base_en)
-            if base_fr and base_fr.lower() != label_fr.lower():
-                aliases.append(base_fr)
+        is_digital = uri in digital_uris or spec is not None
+        aliases = _build_esco_aliases(label_en, label_fr, is_digital, spec)
         merged_alts = tuple(dict.fromkeys((*alts_en, *alts_fr)))
         rows.append(
             {
@@ -121,8 +142,9 @@ def _collect_esco_rows(
                 "label_en": label_en,
                 "label_fr": label_fr,
                 "alt_labels": list(merged_alts),
-                "aliases": list(dict.fromkeys(aliases)),
+                "aliases": aliases,
                 "is_digital": is_digital,
+                "is_umbrella": is_umbrella_label(label_en, label_fr),
                 "source": "esco_v1.2.1",
             }
         )
@@ -144,6 +166,7 @@ def _append_extension_rows(
                 "alt_labels": [],
                 "aliases": list(dict.fromkeys(spec.aliases)),
                 "is_digital": True,
+                "is_umbrella": is_umbrella_label(spec.label_en, spec.label_fr),
                 "source": "dz_tech_extension",
             }
         )
@@ -181,6 +204,8 @@ class SkillResolver:
         key = fold_skill_key(term)
         if not key:
             return
+        if priority < 5 and key in AMBIGUOUS_BARE_LABELS:
+            return
         existing = self._lookup.get(key)
         if existing is None or priority > existing[0]:
             self._lookup[key] = (priority, uri)
@@ -199,28 +224,34 @@ class SkillResolver:
     @classmethod
     def from_dataframe(cls, frame: pl.DataFrame) -> "SkillResolver":
         """Build a resolver from an in-memory canonical skills DataFrame."""
-        skills = [
-            CanonicalSkill(
-                skill_uri=str(uri),
-                label_en=str(label_en),
-                label_fr=str(label_fr),
-                alt_labels=tuple(str(v) for v in (alt_labels or [])),
-                aliases=tuple(str(v) for v in (aliases or [])),
-                is_digital=bool(is_digital),
-                source=str(source),
-            )
-            for uri, label_en, label_fr, alt_labels, aliases, is_digital, source in frame.select(
-                [
-                    "skill_uri",
-                    "label_en",
-                    "label_fr",
-                    "alt_labels",
-                    "aliases",
-                    "is_digital",
-                    "source",
-                ]
-            ).iter_rows()
+        cols = [
+            "skill_uri",
+            "label_en",
+            "label_fr",
+            "alt_labels",
+            "aliases",
+            "is_digital",
+            "source",
         ]
+        has_umbrella = "is_umbrella" in frame.columns
+        if has_umbrella:
+            cols.append("is_umbrella")
+        skills: list[CanonicalSkill] = []
+        for row in frame.select(cols).iter_rows():
+            uri, label_en, label_fr, alt_labels, aliases, is_digital, source = row[:7]
+            umb = bool(row[7]) if has_umbrella else is_umbrella_label(str(label_en), str(label_fr))
+            skills.append(
+                CanonicalSkill(
+                    skill_uri=str(uri),
+                    label_en=str(label_en),
+                    label_fr=str(label_fr),
+                    alt_labels=tuple(str(v) for v in (alt_labels or [])),
+                    aliases=tuple(str(v) for v in (aliases or [])),
+                    is_digital=bool(is_digital),
+                    source=str(source),
+                    is_umbrella=umb,
+                )
+            )
         return cls(skills)
 
     @classmethod

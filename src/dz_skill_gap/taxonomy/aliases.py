@@ -1,20 +1,80 @@
-from dataclasses import dataclass
+import unicodedata
 
-EXTENSION_URI_PREFIX = "urn:dz-skill-gap:skill:"
+from dz_skill_gap.taxonomy.dz_enterprise_specs import DZ_ENTERPRISE_SPECS, CuratedSkillSpec
+
+EXTENSION_URI_PREFIX = "dz_custom:"
+
+AMBIGUOUS_BARE_LABELS: frozenset[str] = frozenset(
+    {
+        "source",
+        "make",
+        "go",
+        "rest",
+        "base",
+        "core",
+        "edge",
+        "flow",
+        "link",
+        "mesh",
+        "node",
+        "play",
+        "root",
+        "scale",
+        "sense",
+        "shell",
+        "shift",
+        "stream",
+        "suite",
+        "view",
+        "wave",
+        "work",
+        "canvas",
+        "sketch",
+        "processing",
+        "scratch",
+        "scheme",
+        "factor",
+        "crystal",
+        "puppet",
+        "chef",
+        "ant",
+        "spark",
+    }
+)
+
+UMBRELLA_SKILLS: frozenset[str] = frozenset(
+    {
+        "computer science",
+        "informatique",
+        "database",
+        "base de donnees",
+        "bases de donnees",
+        "software",
+        "logiciel",
+        "logiciels",
+        "information technology",
+        "technologies de l'information",
+        "programming",
+        "programmation",
+        "digital",
+        "numerique",
+        "hardware materials",
+    }
+)
 
 
-@dataclass(frozen=True)
-class CuratedSkillSpec:
-    """Curated tech skill alias mapping optionally anchored to an ESCO label."""
-
-    slug: str
-    label_en: str
-    label_fr: str
-    aliases: tuple[str, ...]
-    esco_label_en: str | None = None
+def _fold_plain(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", text).strip().lower())
+    stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return " ".join(stripped.split())
 
 
-CURATED_TECH_SPECS: tuple[CuratedSkillSpec, ...] = (
+def is_umbrella_label(label_en: str, label_fr: str = "") -> bool:
+    """Return True if either English or French label denotes a broad umbrella skill."""
+    return _fold_plain(label_en) in UMBRELLA_SKILLS or _fold_plain(label_fr) in UMBRELLA_SKILLS
+
+
+_CORE_TECH_SPECS: tuple[CuratedSkillSpec, ...] = (
     CuratedSkillSpec(
         slug="python",
         label_en="Python (computer programming)",
@@ -47,7 +107,7 @@ CURATED_TECH_SPECS: tuple[CuratedSkillSpec, ...] = (
         slug="sql",
         label_en="SQL",
         label_fr="SQL",
-        aliases=("sql", "t-sql", "pl/sql"),
+        aliases=("sql",),
         esco_label_en="SQL",
     ),
     CuratedSkillSpec(
@@ -70,6 +130,13 @@ CURATED_TECH_SPECS: tuple[CuratedSkillSpec, ...] = (
         label_fr="C#",
         aliases=("c#", "csharp"),
         esco_label_en="C#",
+    ),
+    CuratedSkillSpec(
+        slug="cpp",
+        label_en="C++",
+        label_fr="C++",
+        aliases=("c++", "cpp"),
+        esco_label_en="C++",
     ),
     CuratedSkillSpec(
         slug="aspnet",
@@ -142,11 +209,85 @@ CURATED_TECH_SPECS: tuple[CuratedSkillSpec, ...] = (
         esco_label_en="Unity (digital game creation systems)",
     ),
     CuratedSkillSpec(
-        slug="sap",
-        label_en="SAP R3",
-        label_fr="SAP R3",
-        aliases=("sap", "sap erp", "sap r/3"),
-        esco_label_en="SAP R3",
+        slug="cybersecurity",
+        label_en="cyber security",
+        label_fr="cybersécurité",
+        aliases=(
+            "cybersecurity",
+            "cyber security",
+            "cybersécurité",
+            "sécurité informatique",
+            "sécurité des systèmes d'information",
+            "pentest",
+            "siem",
+            "soc",
+            "iso 27001",
+        ),
+        esco_label_en="cyber security",
+    ),
+    CuratedSkillSpec(
+        slug="web-programming",
+        label_en="web programming",
+        label_fr="programmation web",
+        aliases=(
+            "web programming",
+            "web development",
+            "développement web",
+            "développements web",
+            "applications web",
+            "application web",
+        ),
+        esco_label_en="web programming",
+    ),
+    CuratedSkillSpec(
+        slug="agile",
+        label_en="Agile development",
+        label_fr="développement Agile",
+        aliases=("agile", "scrum", "méthode agile"),
+        esco_label_en="Agile development",
+    ),
+    CuratedSkillSpec(
+        slug="ansible",
+        label_en="Ansible",
+        label_fr="Ansible",
+        aliases=("ansible",),
+        esco_label_en="Ansible",
+    ),
+    CuratedSkillSpec(
+        slug="symfony",
+        label_en="Symfony",
+        label_fr="Symfony",
+        aliases=("symfony",),
+    ),
+    CuratedSkillSpec(
+        slug="nestjs",
+        label_en="NestJS",
+        label_fr="NestJS",
+        aliases=("nestjs", "nest.js"),
+    ),
+    CuratedSkillSpec(
+        slug="terraform",
+        label_en="Terraform",
+        label_fr="Terraform",
+        aliases=("terraform",),
+    ),
+    CuratedSkillSpec(
+        slug="react-native",
+        label_en="React Native",
+        label_fr="React Native",
+        aliases=("react native",),
+    ),
+    CuratedSkillSpec(
+        slug="numpy",
+        label_en="NumPy",
+        label_fr="NumPy",
+        aliases=("numpy",),
+    ),
+    CuratedSkillSpec(
+        slug="nlp",
+        label_en="Natural Language Processing",
+        label_fr="Traitement automatique du langage naturel",
+        aliases=("nlp", "taln", "natural language processing"),
     ),
     CuratedSkillSpec(
         slug="docker",
@@ -213,18 +354,6 @@ CURATED_TECH_SPECS: tuple[CuratedSkillSpec, ...] = (
         label_en="Laravel",
         label_fr="Laravel",
         aliases=("laravel",),
-    ),
-    CuratedSkillSpec(
-        slug="odoo",
-        label_en="Odoo",
-        label_fr="Odoo",
-        aliases=("odoo",),
-    ),
-    CuratedSkillSpec(
-        slug="power-bi",
-        label_en="Power BI",
-        label_fr="Power BI",
-        aliases=("power bi", "powerbi"),
     ),
     CuratedSkillSpec(
         slug="aws",
@@ -323,18 +452,6 @@ CURATED_TECH_SPECS: tuple[CuratedSkillSpec, ...] = (
         aliases=("html", "html5"),
     ),
     CuratedSkillSpec(
-        slug="cybersecurity",
-        label_en="Cybersecurity",
-        label_fr="Cybersécurité",
-        aliases=("cybersecurity", "cybersécurité", "securite informatique", "pentest"),
-    ),
-    CuratedSkillSpec(
-        slug="erp",
-        label_en="Enterprise Resource Planning (ERP)",
-        label_fr="Progiciel de gestion intégré (ERP)",
-        aliases=("erp", "progiciel de gestion intégré"),
-    ),
-    CuratedSkillSpec(
         slug="scikit-learn",
         label_en="scikit-learn",
         label_fr="scikit-learn",
@@ -356,7 +473,7 @@ CURATED_TECH_SPECS: tuple[CuratedSkillSpec, ...] = (
         slug="apache-spark",
         label_en="Apache Spark",
         label_fr="Apache Spark",
-        aliases=("apache spark", "spark", "pyspark"),
+        aliases=("apache spark", "pyspark"),
     ),
     CuratedSkillSpec(
         slug="tailwind-css",
@@ -365,3 +482,5 @@ CURATED_TECH_SPECS: tuple[CuratedSkillSpec, ...] = (
         aliases=("tailwind", "tailwindcss", "tailwind css"),
     ),
 )
+
+CURATED_TECH_SPECS: tuple[CuratedSkillSpec, ...] = (*_CORE_TECH_SPECS, *DZ_ENTERPRISE_SPECS)

@@ -41,6 +41,26 @@ def test_is_tech_job_distinguishes_bilingual_tech_and_non_tech() -> None:
         None,
         "Affaires réglementaires et enregistrement médicaments.",
     )
+    noisy_url = (
+        "https://emploitic.com/entreprises/strong-finance/offres-d-emploi/"
+        "informatique-telecom-internet/"
+        "developpeurse-full-stack-typescript-poncelet-scope-modules-manda-ubp07"
+    )
+    assert is_tech_job(
+        noisy_url,
+        None,
+        "Cabinet expertise comptable avec stack TypeScript, PostgreSQL, Next.js et React.",
+    )
+    bizdev_url = (
+        "https://emploitic.com/entreprises/stellantis-el-djazair/offres-d-emploi/"
+        "distribution-commerce/business-developpement-manager-after-sales-91a2g"
+    )
+    assert not is_tech_job(
+        bizdev_url,
+        None,
+        "Développer la satisfaction client, pièces de rechange et KPI atelier.",
+    )
+    assert is_tech_job("Développeur Senior", None, "Maîtrise de PL/SQL, C#, C++ et Next.js.")
 
 
 def test_compute_matching_split_stats_prevents_leakage_deterministically() -> None:

@@ -3,6 +3,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
+from dz_skill_gap.taxonomy.aliases import is_umbrella_label
 from dz_skill_gap.taxonomy.builder import SkillResolver, build_canonical_skills
 
 
@@ -18,6 +19,8 @@ def _write_esco_fixture(esco_dir: Path) -> None:
                 "http://data.europa.eu/esco/skill/ml",
                 "http://data.europa.eu/esco/skill/ml",
                 "http://data.europa.eu/esco/skill/bi",
+                "http://data.europa.eu/esco/skill/cs",
+                "http://data.europa.eu/esco/skill/source-bad",
                 "http://data.europa.eu/esco/skill/react-bad",
             ],
             "preferredLabel": [
@@ -25,6 +28,8 @@ def _write_esco_fixture(esco_dir: Path) -> None:
                 "machine learning",
                 "machine learning",
                 "business intelligence",
+                "computer science",
+                "Source (digital game creation systems)",
                 "respond to changing situations",
             ],
             "altLabels": [
@@ -32,6 +37,8 @@ def _write_esco_fixture(esco_dir: Path) -> None:
                 "ML",
                 "statistical learning",
                 "BI",
+                "CS",
+                "Source",
                 "react",
             ],
         }
@@ -42,15 +49,19 @@ def _write_esco_fixture(esco_dir: Path) -> None:
                 "http://data.europa.eu/esco/skill/py",
                 "http://data.europa.eu/esco/skill/ml",
                 "http://data.europa.eu/esco/skill/bi",
+                "http://data.europa.eu/esco/skill/cs",
+                "http://data.europa.eu/esco/skill/source-bad",
                 "http://data.europa.eu/esco/skill/react-bad",
             ],
             "preferredLabel": [
                 "Python (programmation informatique)",
                 "apprentissage automatique",
                 "informatique décisionnelle",
+                "informatique",
+                "Source (systèmes de création de jeux numériques)",
                 "réagir aux changements",
             ],
-            "altLabels": ["Python", "machine learning", "BI", "réagir"],
+            "altLabels": ["Python", "machine learning", "BI", "informatique", "Source", "réagir"],
         }
     ).write_csv(fr_dir / "skills_fr.csv")
     pl.DataFrame(
@@ -59,11 +70,15 @@ def _write_esco_fixture(esco_dir: Path) -> None:
                 "http://data.europa.eu/esco/skill/py",
                 "http://data.europa.eu/esco/skill/ml",
                 "http://data.europa.eu/esco/skill/bi",
+                "http://data.europa.eu/esco/skill/cs",
+                "http://data.europa.eu/esco/skill/source-bad",
             ],
             "preferredLabel": [
                 "Python (computer programming)",
                 "machine learning",
                 "business intelligence",
+                "computer science",
+                "Source (digital game creation systems)",
             ],
         }
     ).write_csv(en_dir / "digitalSkillsCollection_en.csv")
@@ -91,11 +106,19 @@ def test_bilingual_esco_build_and_resolution(tmp_path: Path) -> None:
     assert bi_uri == "http://data.europa.eu/esco/skill/bi"
     assert resolver.resolve("BI") == bi_uri
 
+    assert resolver.resolve("source") is None
+    assert is_umbrella_label("computer science", "informatique")
+    assert resolver.get_skill("http://data.europa.eu/esco/skill/cs").is_umbrella
+
     assert resolver.resolve("k8s") == resolver.resolve("Kubernetes")
     assert resolver.resolve("tf") == resolver.resolve("TensorFlow")
     assert resolver.resolve("nextjs") == resolver.resolve("Next.js")
-    assert resolver.resolve("react") == "urn:dz-skill-gap:skill:react"
-    assert resolver.resolve("cybersécurité") == resolver.resolve("Cybersecurity")
+    assert resolver.resolve("react") == "dz_custom:react"
+    assert resolver.resolve("windev") == "dz_custom:windev"
+    assert resolver.resolve("merise") == "dz_custom:merise"
+    assert resolver.resolve("odoo") == "dz_custom:odoo"
+    assert resolver.resolve("pl/sql") == "dz_custom:pl-sql"
+    assert resolver.resolve("cybersécurité") == resolver.resolve("cyber security")
 
 
 def test_real_esco_bilingual_resolution_if_present(tmp_path: Path) -> None:
@@ -108,3 +131,8 @@ def test_real_esco_bilingual_resolution_if_present(tmp_path: Path) -> None:
     assert resolver.resolve("apprentissage automatique") == resolver.resolve("machine learning")
     assert resolver.resolve("Java (programmation informatique)") == resolver.resolve("java jee")
     assert resolver.resolve("k8s") == resolver.resolve("Kubernetes")
+    assert resolver.resolve("oracle") == resolver.resolve("Oracle Relational Database")
+    assert resolver.resolve("sql server") == resolver.resolve("SQL Server")
+    assert resolver.resolve("cisco") == resolver.resolve("Cisco")
+    assert resolver.resolve("cybersécurité") == resolver.resolve("cyber security")
+    assert resolver.resolve("source") is None

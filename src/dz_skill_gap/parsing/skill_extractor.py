@@ -7,7 +7,7 @@ import polars as pl
 
 from dz_skill_gap.data.filters import detect_language, is_tech_job
 from dz_skill_gap.parsing.cv_parser import ParsedCV
-from dz_skill_gap.taxonomy.aliases import CURATED_TECH_SPECS
+from dz_skill_gap.taxonomy.aliases import AMBIGUOUS_BARE_LABELS, CURATED_TECH_SPECS
 from dz_skill_gap.taxonomy.builder import CanonicalSkill, SkillResolver, fold_skill_key
 
 _SHORT_ALLOWED = frozenset({"c#", "bi", "ml", "dl", "tf", "js", "ts", "py"})
@@ -44,10 +44,11 @@ class ExtractedSkill:
     sections: tuple[str, ...]
     dz_postings_count: int
     dz_market_frequency: float
+    is_umbrella: bool = False
 
 
 def _is_indexable_term(term: str, is_curated: bool) -> bool:
-    if not term:
+    if not term or term in AMBIGUOUS_BARE_LABELS:
         return False
     if len(term) < 3 and term not in _SHORT_ALLOWED:
         return False
@@ -75,42 +76,42 @@ class HybridSkillExtractor:
 
     def __init__(self, resolver: SkillResolver) -> None:
         self._resolver = resolver
-        self._patterns: tuple[tuple[str, str, str, re.Pattern[str]], ...] = self._compile(resolver)
+        self._patterns: tuple[tuple[str, str, bool, re.Pattern[str]], ...] = self._compile(resolver)
 
     def _compile(
         self,
         resolver: SkillResolver,
-    ) -> tuple[tuple[str, str, str, re.Pattern[str]], ...]:
-        term_map: dict[str, tuple[str, str]] = {}
+    ) -> tuple[tuple[str, str, bool, re.Pattern[str]], ...]:
+        term_map: dict[str, tuple[str, str, bool]] = {}
         for skill in resolver.tech_skills():
             for key, surface in _collect_skill_terms(skill):
                 if key not in term_map:
-                    term_map[key] = (skill.skill_uri, surface)
+                    term_map[key] = (skill.skill_uri, surface, skill.is_umbrella)
         ordered = sorted(term_map.items(), key=lambda item: len(item[0]), reverse=True)
         return tuple(
             (
                 uri,
                 surface,
-                key,
+                is_umb,
                 re.compile(r"(?<![a-z0-9_+#.])" + re.escape(key) + r"(?![a-z0-9_+#]|\.[a-z0-9])"),
             )
-            for key, (uri, surface) in ordered
+            for key, (uri, surface, is_umb) in ordered
         )
 
-    def extract_uris(self, text: str) -> dict[str, str]:
+    def extract_uris(self, text: str, include_umbrella: bool = False) -> dict[str, str]:
         """Extract canonical skill URIs mapped to matched surface terms."""
         folded = fold_skill_key(text)
         if not folded:
             return {}
         occupied: list[tuple[int, int]] = []
         found: dict[str, str] = {}
-        for uri, surface, _, pattern in self._patterns:
+        for uri, surface, is_umb, pattern in self._patterns:
             for match in pattern.finditer(folded):
                 start, end = match.span()
                 if any(start < o_end and end > o_start for o_start, o_end in occupied):
                     continue
                 occupied.append((start, end))
-                if uri not in found:
+                if (not is_umb or include_umbrella) and uri not in found:
                     found[uri] = surface
                 break
         return found
@@ -119,15 +120,18 @@ class HybridSkillExtractor:
         self,
         parsed_cv: ParsedCV,
         demand: MarketDemandStats | None = None,
+        include_umbrella: bool = False,
     ) -> list[ExtractedSkill]:
         """Extract canonical skills across CV sections and enrich with market demand."""
         section_hits: dict[str, list[str]] = {}
         matched_surface: dict[str, str] = {}
         for section, body in parsed_cv.sections.items():
-            for uri, surface in self.extract_uris(body).items():
+            for uri, surface in self.extract_uris(body, include_umbrella=include_umbrella).items():
                 section_hits.setdefault(uri, []).append(section)
                 matched_surface.setdefault(uri, surface)
-        for uri, surface in self.extract_uris(parsed_cv.raw_text).items():
+        for uri, surface in self.extract_uris(
+            parsed_cv.raw_text, include_umbrella=include_umbrella
+        ).items():
             section_hits.setdefault(uri, ["full_text"])
             matched_surface.setdefault(uri, surface)
         results: list[ExtractedSkill] = []
@@ -144,6 +148,7 @@ class HybridSkillExtractor:
                     sections=tuple(sections),
                     dz_postings_count=count,
                     dz_market_frequency=freq,
+                    is_umbrella=skill.is_umbrella,
                 )
             )
         return sorted(results, key=lambda item: (-item.dz_postings_count, item.label_en.lower()))
@@ -174,7 +179,11 @@ def _collect_emploitic_tech_rows(
         d_str = str(desc or "")
         if not is_tech_job(t_str, str(cat) if cat is not None else None, d_str):
             continue
-        uris = sorted(extractor.extract_uris(f"{t_str}\n{d_str}\n{skills_raw or ''}").keys())
+        uris = sorted(
+            extractor.extract_uris(
+                f"{t_str}\n{d_str}\n{skills_raw or ''}", include_umbrella=False
+            ).keys()
+        )
         for uri in uris:
             skill_counts[uri] += 1
             edge_counts[(t_str, uri)] += 1

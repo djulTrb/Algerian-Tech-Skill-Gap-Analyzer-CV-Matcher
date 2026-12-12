@@ -53,6 +53,8 @@ def rank_missing_skills(
     gaps: list[MissingSkillGap] = []
     for uri in missing:
         skill = resolver.get_skill(uri)
+        if skill.is_umbrella:
+            continue
         count = demand.skill_counts.get(uri, 0)
         freq = demand.frequency(uri)
         priority = round(freq if freq > 0.0 else 1e-6, 6)
