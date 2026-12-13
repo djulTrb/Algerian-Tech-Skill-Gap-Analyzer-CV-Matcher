@@ -60,13 +60,17 @@ def test_knowledge_graph_edges_and_gap_subgraph_cap() -> None:
         role_skill_edges=(),
         cv_sections=("skills",),
     )
-    sub = build_gap_subgraph(analysis, kg, resolver, demand, max_nodes=4)
-    assert sub.number_of_nodes() <= 4
+    sub = build_gap_subgraph(analysis, kg, resolver, demand, max_nodes=12, max_bridges=3)
+    assert sub.number_of_nodes() <= 12
     assert sub.nodes["role:r1"]["status"] == "target_role"
     assert sub.nodes["u:py"]["status"] == "matched"
     assert sub.nodes["u:doc"]["status"] == "missing_high"
+    bridges = [n for n, d in sub.nodes(data=True) if d.get("status") == "bridge"]
+    assert len(bridges) <= 3
 
     rendered = render_gap_graph_html(sub, lang="en")
     assert "<html" in rendered.lower()
     assert "Backend Engineer" in rendered
     assert '"enabled": false' in rendered or '"enabled":false' in rendered
+    assert "-360.0" in rendered
+    assert "360.0" in rendered

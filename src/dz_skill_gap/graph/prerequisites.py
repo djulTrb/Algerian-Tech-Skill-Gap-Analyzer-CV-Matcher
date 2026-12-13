@@ -41,6 +41,11 @@ PREREQUISITE_EDGES: tuple[tuple[str, str], ...] = (
     ("c#", "asp.net"),
     ("c#", "unity"),
     ("cisco", "ccna"),
+    ("dhcp", "vpn"),
+    ("windows 10", "active directory"),
+    ("windows 10", "windows server"),
+    ("helpdesk", "itsm"),
+    ("câblage", "wi-fi"),
 )
 
 

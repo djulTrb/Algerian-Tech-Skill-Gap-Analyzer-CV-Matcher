@@ -165,6 +165,38 @@ def test_parse_english_and_two_column_pdf_cv(tmp_path: Path) -> None:
     assert "dz_custom:nextjs" in uris
 
 
+def test_it_support_french_jd_extracts_rich_stack(tmp_path: Path) -> None:
+    resolver = _build_test_resolver(tmp_path)
+    extractor = HybridSkillExtractor(resolver)
+    it_support_jd = (
+        "Réceptionner et qualifier les demandes via l'outil de ticketing (ITSM, GLPI).\n"
+        "Assister les utilisateurs (environnement Windows, suite bureautique, Office 365).\n"
+        "Diagnostiquer les pannes matérielles, escalade Système, Réseau, ERP.\n"
+        "Assurer la masterisation, images masters, clonage et déploiement de logiciels.\n"
+        "Maintenir l'inventaire physique et logique dans la CMDB / gestion de parc.\n"
+        "Veiller aux imprimantes réseau, switchs de brassage, bornes Wi-Fi, câblage réseau.\n"
+        "Maîtrise de Windows 10/11, macOS/Linux, adressage IP, DHCP, DNS, VPN.\n"
+        "Rédiger des procédures de dépannage et guides utilisateurs."
+    )
+    extracted = {resolver.get_skill(u).label_en for u in extractor.extract_uris(it_support_jd)}
+    expected = {
+        "ITSM & Ticketing (GLPI)",
+        "IT Asset Management & CMDB",
+        "Windows 10/11",
+        "macOS",
+        "Linux",
+        "Microsoft 365 / Office 365",
+        "TCP/IP, DHCP & DNS",
+        "Wi-Fi & Wireless Networking",
+        "Network Cabling & Switching",
+        "OS Imaging & Software Deployment",
+        "Hardware & Software Troubleshooting",
+        "Enterprise Resource Planning (ERP)",
+    }
+    assert expected.issubset(extracted)
+    assert len(extracted) >= 12
+
+
 def test_real_algerian_pdf_cvs_if_present() -> None:
     cvs_dir = Path("data/raw/algeria_eval/cvs")
     canonical_path = Path("data/processed/canonical_skills.parquet")

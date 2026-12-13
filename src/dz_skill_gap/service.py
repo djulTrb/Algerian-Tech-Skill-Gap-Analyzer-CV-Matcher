@@ -75,10 +75,48 @@ class AnalysisResult:
     top_roles: tuple[RoleScoreSummary, ...]
     role_skill_edges: tuple[RoleSkillEdge, ...]
     cv_sections: tuple[str, ...]
+    match_score_pct: float = 0.0
+    skill_coverage_pct: float = 0.0
+    match_tier: str = ""
 
     def to_dict(self) -> dict[str, object]:
         """Serialize analysis results into a JSON-compatible dictionary."""
         return asdict(self)
+
+
+def compute_match_assessment(
+    semantic_score: float,
+    matched_count: int,
+    missing_count: int,
+    encoder_mode: str,
+    lang: str = "en",
+) -> tuple[float, float, str]:
+    """Compute calibrated match percentage, skill coverage, and human-readable tier."""
+    total_req = matched_count + missing_count
+    coverage = (matched_count / total_req) if total_req > 0 else 0.0
+    if encoder_mode == "bge-m3":
+        sem_norm = min(max((semantic_score - 0.35) / 0.50, 0.0), 1.0)
+    else:
+        sem_norm = min(max(semantic_score / 0.40, 0.0), 1.0)
+    blended = (0.65 * coverage + 0.35 * sem_norm) if total_req > 0 else sem_norm
+    score_pct = round(100.0 * blended, 1)
+    coverage_pct = round(100.0 * coverage, 1)
+    if lang == "fr":
+        tiers = (
+            (75.0, "Très bon alignement"),
+            (50.0, "Bon alignement"),
+            (25.0, "Alignement moyen"),
+            (0.0, "Alignement faible"),
+        )
+    else:
+        tiers = (
+            (75.0, "Strong Match"),
+            (50.0, "Good Match"),
+            (25.0, "Moderate Match"),
+            (0.0, "Weak Match"),
+        )
+    tier = next(label for threshold, label in tiers if score_pct >= threshold)
+    return score_pct, coverage_pct, tier
 
 
 def _to_skill_item_from_extracted(item: ExtractedSkill) -> SkillItem:
@@ -304,6 +342,9 @@ class AnalysisService:
             if uri in cv_skill_map
         )
         missing_items = tuple(_to_skill_item_from_gap(gap) for gap in focused.missing_skills)
+        score_pct, coverage_pct, tier = compute_match_assessment(
+            focused.semantic_score, len(matched_items), len(missing_items), encoder_mode, lang
+        )
         return AnalysisResult(
             mode=mode,
             encoder_name=encoder_mode,
@@ -319,6 +360,9 @@ class AnalysisService:
                 focused.role_title, set(focused_role.required_skill_uris)
             ),
             cv_sections=tuple(parsed.sections.keys()),
+            match_score_pct=score_pct,
+            skill_coverage_pct=coverage_pct,
+            match_tier=tier,
         )
 
     def _analyze_custom_jd(
@@ -357,6 +401,10 @@ class AnalysisService:
             cv_skill_map[u] for u in custom_match.matched_skills if u in cv_skill_map
         )
         missing_gaps = rank_missing_skills(cv_uris, jd_uris, self.resolver, self.demand)
+        missing_items = tuple(_to_skill_item_from_gap(g) for g in missing_gaps)
+        score_pct, coverage_pct, tier = compute_match_assessment(
+            custom_match.semantic_score, len(matched_items), len(missing_items), encoder_mode, lang
+        )
         return AnalysisResult(
             mode="custom_jd",
             encoder_name=encoder_mode,
@@ -366,8 +414,11 @@ class AnalysisService:
             target_role_id=custom_role.role_id,
             overall_semantic_score=round(custom_match.semantic_score, 4),
             matched_skills=matched_items,
-            missing_skills=tuple(_to_skill_item_from_gap(g) for g in missing_gaps),
+            missing_skills=missing_items,
             top_roles=self._summarize_top_roles([custom_match, *ranked[: max(top_k - 1, 0)]]),
             role_skill_edges=self._collect_edges(custom_role.title, jd_uris),
             cv_sections=tuple(parsed.sections.keys()),
+            match_score_pct=score_pct,
+            skill_coverage_pct=coverage_pct,
+            match_tier=tier,
         )

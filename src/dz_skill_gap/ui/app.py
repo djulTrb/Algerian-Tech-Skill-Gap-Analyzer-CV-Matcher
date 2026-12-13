@@ -195,10 +195,17 @@ def _render_overview_tab(result: AnalysisResult, lang: str) -> None:
         if result.mode in {"custom_jd", "target_role"}
         else "Auto-matched against the **best-fitting role across the market catalog**."
     )
-    st.caption(scope_note)
+    st.caption(
+        f"{scope_note} | **Target:** {result.target_role} "
+        f"(raw cosine `{result.overall_semantic_score:.3f}`)"
+    )
+    total_req = len(result.matched_skills) + len(result.missing_skills)
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Target Role", result.target_role)
-    c2.metric("Semantic Score", f"{result.overall_semantic_score:.3f}")
+    c1.metric("Match Fit", f"{result.match_tier} ({result.match_score_pct:.0f}%)")
+    c2.metric(
+        "Skill Coverage",
+        f"{len(result.matched_skills)} / {total_req} ({result.skill_coverage_pct:.0f}%)",
+    )
     c3.metric("Matched Skills", len(result.matched_skills))
     c4.metric("Missing Skills", len(result.missing_skills))
 
@@ -225,10 +232,13 @@ def _render_graph_tab(
     lang: str,
 ) -> None:
     st.caption(
-        "Static ego-graph (drag nodes or zoom) — Blue: Target Role | Green: Matched | "
-        "Red: High-Demand Missing | Amber: Missing | Slate: Co-occurring Bridge"
+        "Left: Matched Skills (Green) -> Center: Target Role (Blue) -> "
+        "Right: Missing Skills (Red/Amber) -> Far Right: Next-Step Bridges (Slate). "
+        "Drag nodes or zoom; red arrows show prerequisites."
     )
-    subgraph = build_gap_subgraph(result, graph, service.resolver, service.demand, max_nodes=25)
+    subgraph = build_gap_subgraph(
+        result, graph, service.resolver, service.demand, max_nodes=22, max_bridges=3
+    )
     html_str = render_gap_graph_html(subgraph, lang=lang, height="560px")
     components.html(html_str, height=600, scrolling=False)
 

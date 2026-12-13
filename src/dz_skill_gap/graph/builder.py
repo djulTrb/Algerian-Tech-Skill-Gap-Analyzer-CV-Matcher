@@ -126,6 +126,7 @@ def _select_subgraph_nodes(
     resolver: SkillResolver,
     demand: MarketDemandStats,
     budget: int,
+    max_bridges: int,
 ) -> list[tuple[str, str]]:
     chosen: list[tuple[str, str]] = []
     seen: set[str] = set()
@@ -140,9 +141,27 @@ def _select_subgraph_nodes(
     _append_nodes(
         chosen, seen, ((item.skill_uri, "matched") for item in analysis.matched_skills), budget
     )
+    bridge_budget = min(budget, len(chosen) + max(max_bridges, 0))
     bridges = _collect_bridge_candidates(graph, [u for u, _ in chosen], resolver, demand)
-    _append_nodes(chosen, seen, ((uri, "bridge") for uri in bridges), budget)
+    _append_nodes(chosen, seen, ((uri, "bridge") for uri in bridges), bridge_budget)
     return chosen
+
+
+def _copy_skill_edges(subgraph: nx.DiGraph, graph: nx.DiGraph) -> None:
+    node_set = set(subgraph.nodes)
+    co_by_node: dict[str, list[tuple[float, str, dict[str, object]]]] = {}
+    for u, v, data in graph.edges(data=True):
+        if u not in node_set or v not in node_set or str(u).startswith("role:"):
+            continue
+        relation = str(data.get("relation", ""))
+        if relation == "PREREQUISITE_OF":
+            subgraph.add_edge(u, v, **data)
+        elif relation == "CO_OCCURS_WITH" and str(u) < str(v):
+            weight = float(data.get("weight", 0.0))
+            co_by_node.setdefault(str(u), []).append((weight, str(v), dict(data)))
+    for src, candidates in co_by_node.items():
+        for _, dst, data in sorted(candidates, key=lambda item: -item[0])[:2]:
+            subgraph.add_edge(src, dst, **data)
 
 
 def _populate_subgraph(
@@ -161,10 +180,7 @@ def _populate_subgraph(
             subgraph.add_edge(
                 role_node, uri, relation="REQUIRED_BY", weight=round(demand.frequency(uri), 4)
             )
-    node_set = set(subgraph.nodes)
-    for u, v, data in graph.edges(data=True):
-        if u in node_set and v in node_set and not str(u).startswith("role:"):
-            subgraph.add_edge(u, v, **data)
+    _copy_skill_edges(subgraph, graph)
 
 
 def build_gap_subgraph(
@@ -172,7 +188,8 @@ def build_gap_subgraph(
     graph: nx.DiGraph,
     resolver: SkillResolver,
     demand: MarketDemandStats,
-    max_nodes: int = 25,
+    max_nodes: int = 22,
+    max_bridges: int = 3,
 ) -> nx.DiGraph:
     """Extract a capped ego-subgraph around the target role, matched, missing, and bridge skills."""
     subgraph: nx.DiGraph = nx.DiGraph()
@@ -188,6 +205,8 @@ def build_gap_subgraph(
         dz_count=0,
         dz_freq=0.0,
     )
-    chosen = _select_subgraph_nodes(analysis, graph, resolver, demand, max(max_nodes - 1, 0))
+    chosen = _select_subgraph_nodes(
+        analysis, graph, resolver, demand, max(max_nodes - 1, 0), max_bridges
+    )
     _populate_subgraph(subgraph, role_node, chosen, graph, resolver, demand)
     return subgraph

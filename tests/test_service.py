@@ -10,7 +10,7 @@ from dz_skill_gap.cli import app
 from dz_skill_gap.data.filters import is_clean_catalog_role
 from dz_skill_gap.matching.catalog import load_filtered_role_catalog
 from dz_skill_gap.parsing.skill_extractor import MarketDemandStats
-from dz_skill_gap.service import AnalysisService
+from dz_skill_gap.service import AnalysisService, compute_match_assessment
 from dz_skill_gap.taxonomy.builder import SkillResolver, build_canonical_skills
 
 
@@ -195,3 +195,16 @@ def test_analysis_service_modes_and_cli_json(tmp_path: Path) -> None:
     payload = json.loads(out_json.read_text(encoding="utf-8"))
     assert payload["mode"] == "target_role"
     assert payload["target_role"] == "ML Engineer"
+
+
+def test_compute_match_assessment_tiers_en_and_fr() -> None:
+    strong = compute_match_assessment(0.40, 8, 2, "tfidf", lang="en")
+    good = compute_match_assessment(0.25, 5, 5, "tfidf", lang="en")
+    moderate = compute_match_assessment(0.15, 2, 8, "tfidf", lang="fr")
+    weak = compute_match_assessment(0.04, 1, 10, "tfidf", lang="fr")
+    assert strong[2] == "Strong Match"
+    assert strong[0] >= 75.0
+    assert good[2] == "Good Match"
+    assert moderate[2] == "Alignement moyen"
+    assert weak[2] == "Alignement faible"
+    assert weak[1] == pytest.approx(9.1)
