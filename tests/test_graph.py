@@ -69,3 +69,4 @@ def test_knowledge_graph_edges_and_gap_subgraph_cap() -> None:
     rendered = render_gap_graph_html(sub, lang="en")
     assert "<html" in rendered.lower()
     assert "Backend Engineer" in rendered
+    assert '"enabled": false' in rendered or '"enabled":false' in rendered

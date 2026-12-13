@@ -1,4 +1,5 @@
 import json
+import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,6 +13,7 @@ from pydantic import ValidationError
 
 from dz_skill_gap.graph.builder import build_gap_subgraph, build_skill_knowledge_graph
 from dz_skill_gap.graph.render import render_gap_graph_html
+from dz_skill_gap.matching.encoder import is_neural_encoder_available
 from dz_skill_gap.planner.generator import (
     generate_roadmap,
     has_gemini_api_key,
@@ -19,6 +21,8 @@ from dz_skill_gap.planner.generator import (
 )
 from dz_skill_gap.planner.models import FourWeekRoadmap
 from dz_skill_gap.service import AnalysisResult, AnalysisService, SkillItem
+
+_EVAL_JD_PATH = Path("data/raw/algeria_eval/algerian_job_descriptions_real.md")
 
 
 @dataclass(frozen=True)
@@ -40,10 +44,32 @@ def _load_service_and_graph() -> tuple[AnalysisService, nx.DiGraph]:
     return service, graph
 
 
+@st.cache_data(show_spinner=False)
+def _load_eval_jd_samples() -> dict[str, str]:
+    if not _EVAL_JD_PATH.is_file():
+        return {}
+    text = _EVAL_JD_PATH.read_text(encoding="utf-8")
+    parts = re.split(r"(?m)^###\s+(?=JD-\d+)", text)
+    samples: dict[str, str] = {}
+    for section in parts[1:]:
+        cleaned = section.strip()
+        if cleaned:
+            headline = cleaned.splitlines()[0].strip()
+            samples[headline] = cleaned
+    return samples
+
+
 def _render_sidebar() -> _SidebarConfig:
     st.sidebar.header("Configuration")
     lang = st.sidebar.radio("Language / Langue", options=["en", "fr"], horizontal=True)
-    encoder = st.sidebar.selectbox("Bi-Encoder", options=["tfidf", "bge-m3"], index=0)
+    neural_ready = is_neural_encoder_available()
+    encoder_options = ["bge-m3", "tfidf"] if neural_ready else ["tfidf"]
+    encoder = st.sidebar.selectbox("Bi-Encoder", options=encoder_options, index=0)
+    if not neural_ready:
+        st.sidebar.caption(
+            "Using fast local TF-IDF. Install optional `[ml]` (`uv sync --extra app --extra ml`) "
+            "to enable local `bge-m3` encoding."
+        )
     source_options = {
         "All Roles": "all",
         "Emploitic Algeria Only": "emploitic_dz",
@@ -63,6 +89,43 @@ def _render_sidebar() -> _SidebarConfig:
     )
 
 
+def _render_jd_selector(
+    service: AnalysisService,
+    source_filter: str,
+) -> tuple[str | None, str | None]:
+    mode_choice = st.radio(
+        "Matching Mode",
+        options=[
+            "Paste / Load Specific Job Description (JD)",
+            "Select Catalog Role JD",
+            "Auto-Match Across Market Catalog",
+        ],
+    )
+    if mode_choice == "Paste / Load Specific Job Description (JD)":
+        jd_samples = _load_eval_jd_samples()
+        default_jd = ""
+        if jd_samples:
+            choice = st.selectbox(
+                "Load real Algerian JD sample (optional)",
+                options=["(Paste custom JD below)", *jd_samples.keys()],
+            )
+            default_jd = jd_samples.get(choice, "")
+        custom_jd = st.text_area(
+            "Job Description (Emploitic / LinkedIn)", value=default_jd, height=175
+        )
+        return None, custom_jd
+    if mode_choice == "Select Catalog Role JD":
+        roles = service.available_roles(source_filter)
+        target_role = st.selectbox("Target Role", options=roles) if roles else None
+        if target_role:
+            match = next((r for r in service.catalog.roles if r.title == target_role), None)
+            if match is not None:
+                with st.expander("Preview selected catalog JD", expanded=False):
+                    st.write(match.description[:1200])
+        return target_role, None
+    return None, None
+
+
 def _render_inputs(
     service: AnalysisService,
     source_filter: str,
@@ -72,17 +135,7 @@ def _render_inputs(
         uploaded = st.file_uploader("Upload CV (PDF or TXT)", type=["pdf", "txt"])
         pasted_cv = st.text_area("Or paste CV text", height=180)
     with right:
-        mode_choice = st.radio(
-            "Matching Mode",
-            options=["Auto-Match Top Roles", "Select Target Role", "Paste Custom JD"],
-        )
-        target_role: str | None = None
-        custom_jd: str | None = None
-        if mode_choice == "Select Target Role":
-            roles = service.available_roles(source_filter)
-            target_role = st.selectbox("Target Role", options=roles) if roles else None
-        elif mode_choice == "Paste Custom JD":
-            custom_jd = st.text_area("Paste Emploitic / LinkedIn Job Description", height=145)
+        target_role, custom_jd = _render_jd_selector(service, source_filter)
     uploaded_bytes = uploaded.getvalue() if uploaded is not None else None
     uploaded_name = uploaded.name if uploaded is not None else ""
     return uploaded_bytes, uploaded_name, pasted_cv, target_role, custom_jd
@@ -136,6 +189,13 @@ def _skills_table(items: tuple[SkillItem, ...], lang: str) -> pl.DataFrame:
 
 
 def _render_overview_tab(result: AnalysisResult, lang: str) -> None:
+    scope_note = (
+        "Gap computed against the **specific job description** "
+        "(Algerian Emploitic counts indicate market priority weights)."
+        if result.mode in {"custom_jd", "target_role"}
+        else "Auto-matched against the **best-fitting role across the market catalog**."
+    )
+    st.caption(scope_note)
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Target Role", result.target_role)
     c2.metric("Semantic Score", f"{result.overall_semantic_score:.3f}")
@@ -147,11 +207,11 @@ def _render_overview_tab(result: AnalysisResult, lang: str) -> None:
         st.subheader("Matched Canonical Skills")
         st.dataframe(_skills_table(result.matched_skills, lang), use_container_width=True)
     with right:
-        st.subheader("Missing Skills (Algerian Demand Ranked)")
+        st.subheader("Missing Skills (Prioritized by DZ Demand)")
         st.dataframe(_skills_table(result.missing_skills, lang), use_container_width=True)
 
     if result.top_roles:
-        st.subheader("Top-5 Matched Roles")
+        st.subheader("Top-5 Closest Roles (Context)")
         chart_df = pl.DataFrame(
             [{"Role": r.role_title, "Score": r.semantic_score} for r in result.top_roles]
         )
@@ -165,12 +225,12 @@ def _render_graph_tab(
     lang: str,
 ) -> None:
     st.caption(
-        "Legend: Blue = Target Role | Green = Matched | Red = High-Demand Missing | "
-        "Amber = Missing | Slate = Bridge Skill"
+        "Static ego-graph (drag nodes or zoom) — Blue: Target Role | Green: Matched | "
+        "Red: High-Demand Missing | Amber: Missing | Slate: Co-occurring Bridge"
     )
     subgraph = build_gap_subgraph(result, graph, service.resolver, service.demand, max_nodes=25)
     html_str = render_gap_graph_html(subgraph, lang=lang, height="560px")
-    components.html(html_str, height=580, scrolling=True)
+    components.html(html_str, height=600, scrolling=False)
 
 
 def _build_safe_roadmap(
@@ -230,6 +290,9 @@ def main() -> None:
     if st.button("Analyze CV", type="primary"):
         if uploaded_bytes is None and not pasted_cv.strip():
             st.error("Please upload a PDF/TXT CV or paste CV text before analyzing.")
+            return
+        if custom_jd is not None and not custom_jd.strip():
+            st.error("Please paste or select a Job Description before analyzing.")
             return
         with st.spinner("Analyzing CV and building skill-gap roadmap..."):
             result = _run_analysis(

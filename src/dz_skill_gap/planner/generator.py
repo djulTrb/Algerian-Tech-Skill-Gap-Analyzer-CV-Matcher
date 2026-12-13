@@ -1,6 +1,7 @@
 import heapq
 import os
 from collections.abc import Sequence
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -9,12 +10,20 @@ from dz_skill_gap.planner.models import FourWeekRoadmap, WeekPlan
 from dz_skill_gap.service import AnalysisResult, SkillItem
 from dz_skill_gap.taxonomy.builder import SkillResolver
 
-DEFAULT_PLANNER_MODEL = "gemini-2.5-flash"
+DEFAULT_PLANNER_MODEL = "gemini-3.5-flash-lite"
+
+
+def _load_project_env() -> None:
+    env_file = Path.cwd() / ".env"
+    if env_file.is_file():
+        load_dotenv(dotenv_path=env_file, override=False)
+        return
+    load_dotenv(override=False)
 
 
 def has_gemini_api_key() -> bool:
     """Return True when GEMINI_API_KEY is available in the environment or .env."""
-    load_dotenv(override=False)
+    _load_project_env()
     return bool(os.environ.get("GEMINI_API_KEY", "").strip())
 
 
@@ -240,7 +249,7 @@ def generate_roadmap(
     model_name: str | None = None,
 ) -> FourWeekRoadmap:
     """Generate a 4-week roadmap using Gemini structured output or deterministic fallback."""
-    load_dotenv(override=False)
+    _load_project_env()
     prereq_edges = resolve_prerequisite_edges(resolver)
     ordered = order_skills_by_prerequisites(analysis.missing_skills, prereq_edges, max_skills=5)
     active_key = (api_key or os.environ.get("GEMINI_API_KEY", "")).strip()

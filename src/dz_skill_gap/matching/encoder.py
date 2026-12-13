@@ -1,3 +1,4 @@
+import importlib.util
 from collections.abc import Sequence
 from typing import Protocol
 
@@ -5,6 +6,14 @@ import numpy as np
 from numpy.typing import NDArray
 
 DEFAULT_ENCODER_MODEL = "BAAI/bge-m3"
+
+
+def is_neural_encoder_available() -> bool:
+    """Return True when optional torch and sentence-transformers packages are installed."""
+    return (
+        importlib.util.find_spec("torch") is not None
+        and importlib.util.find_spec("sentence_transformers") is not None
+    )
 
 
 class TextEncoder(Protocol):

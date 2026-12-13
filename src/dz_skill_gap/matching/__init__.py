@@ -4,6 +4,7 @@ from dz_skill_gap.matching.encoder import (
     SentenceTransformerEncoder,
     TextEncoder,
     cosine_similarity_matrix,
+    is_neural_encoder_available,
 )
 from dz_skill_gap.matching.matcher import (
     MissingSkillGap,
@@ -24,6 +25,7 @@ __all__ = [
     "TextEncoder",
     "TfidfEncoder",
     "cosine_similarity_matrix",
+    "is_neural_encoder_available",
     "load_filtered_role_catalog",
     "match_cv_to_roles",
     "rank_missing_skills",
