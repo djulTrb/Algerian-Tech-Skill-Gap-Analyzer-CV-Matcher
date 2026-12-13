@@ -1,3 +1,6 @@
+import json
+import subprocess
+import sys
 from pathlib import Path
 from typing import Annotated
 
@@ -8,6 +11,7 @@ from dz_skill_gap.data.audit import run_data_audit
 from dz_skill_gap.data.ingest import ingest_huggingface_datasets
 from dz_skill_gap.eval.colab_pipeline import prepare_processed_data, run_gpu_embedding_pipeline
 from dz_skill_gap.matching.encoder import DEFAULT_ENCODER_MODEL
+from dz_skill_gap.service import AnalysisService
 from dz_skill_gap.taxonomy.builder import build_canonical_skills
 
 app = typer.Typer(
@@ -132,3 +136,96 @@ def run_gpu_eval(
         fine_tune_epochs=fine_tune_epochs,
     )
     typer.echo(f"eval_metrics={metrics_path}")
+
+
+@app.command()
+def analyze(
+    cv: Annotated[
+        Path,
+        typer.Option("--cv", help="Path to PDF or text CV."),
+    ],
+    target_role: Annotated[
+        str | None,
+        typer.Option("--target-role", help="Optional target role title to evaluate against."),
+    ] = None,
+    jd_file: Annotated[
+        Path | None,
+        typer.Option("--jd-file", help="Optional path to a custom job description text file."),
+    ] = None,
+    top_k: Annotated[
+        int,
+        typer.Option("--top-k", help="Number of top roles to return."),
+    ] = 5,
+    encoder: Annotated[
+        str,
+        typer.Option("--encoder", help="Encoder mode: 'bge-m3' or 'tfidf'."),
+    ] = "bge-m3",
+    lang: Annotated[
+        str,
+        typer.Option("--lang", help="Output language: 'en' or 'fr'."),
+    ] = "en",
+    source: Annotated[
+        str,
+        typer.Option(
+            "--source", help="Role source filter: 'all', 'emploitic_dz', or 'kaggle_2025'."
+        ),
+    ] = "all",
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", help="Optional path to save JSON analysis output."),
+    ] = None,
+    processed_dir: Annotated[
+        Path,
+        typer.Option("--processed-dir", help="Directory containing processed tables."),
+    ] = Path("data/processed"),
+    artifacts_dir: Annotated[
+        Path,
+        typer.Option("--artifacts-dir", help="Directory containing role catalog and embeddings."),
+    ] = Path("artifacts"),
+) -> None:
+    """Analyze a CV against Algerian tech roles or a custom job description."""
+    service = AnalysisService.from_paths(processed_dir=processed_dir, artifacts_dir=artifacts_dir)
+    custom_jd = jd_file.read_text(encoding="utf-8") if jd_file is not None else None
+    result = service.analyze_cv(
+        cv,
+        target_role=target_role,
+        custom_jd=custom_jd,
+        top_k=top_k,
+        encoder_mode=encoder,
+        lang=lang,
+        source_filter=source,
+    )
+    payload = json.dumps(result.to_dict(), indent=2, ensure_ascii=False)
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(payload, encoding="utf-8")
+        typer.echo(f"analysis_output={output}")
+        return
+    typer.echo(payload)
+
+
+@app.command()
+def serve(
+    port: Annotated[
+        int,
+        typer.Option("--port", help="Streamlit server port."),
+    ] = 8501,
+    host: Annotated[
+        str,
+        typer.Option("--host", help="Streamlit server address."),
+    ] = "localhost",
+) -> None:
+    """Launch the interactive Streamlit web application."""
+    app_path = Path(__file__).resolve().parent / "ui" / "app.py"
+    cmd = [
+        sys.executable,
+        "-m",
+        "streamlit",
+        "run",
+        str(app_path),
+        "--server.port",
+        str(port),
+        "--server.address",
+        host,
+    ]
+    raise typer.Exit(code=subprocess.call(cmd))

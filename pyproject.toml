@@ -16,6 +16,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+app = [
+    "google-genai>=1.0",
+    "networkx>=3.3",
+    "python-dotenv>=1.0",
+    "pyvis>=0.3.2",
+    "streamlit>=1.40",
+]
 ml = [
     "sentence-transformers>=3.0",
     "torch>=2.3",
@@ -45,12 +52,28 @@ select = ["E", "F", "I", "UP", "B", "SIM", "N", "W"]
 
 [tool.mypy]
 python_version = "3.11"
+plugins = ["pydantic.mypy"]
 strict = true
 disallow_any_explicit = true
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-module = ["pymupdf", "fitz", "sentence_transformers", "torch", "torch.*"]
+module = [
+    "pymupdf",
+    "fitz",
+    "sentence_transformers",
+    "torch",
+    "torch.*",
+    "pyvis",
+    "pyvis.*",
+    "networkx",
+    "networkx.*",
+    "streamlit",
+    "streamlit.*",
+    "google",
+    "google.*",
+    "dotenv",
+]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

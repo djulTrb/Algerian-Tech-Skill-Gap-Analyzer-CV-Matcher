@@ -1,6 +1,7 @@
 import hashlib
 import re
 from collections import Counter
+from collections.abc import Sequence
 
 _TECH_CATEGORIES = frozenset(
     {"Full-stack Engineering", "Data & AI", "IT & Security", "Backend Engineering"}
@@ -59,8 +60,22 @@ _NON_TECH_TITLE_RE = re.compile(
     r"business develop\w*|after sales|réseaux? sociaux|social media|"
     r"community manager|génie civil|civil engineer|hvac|hse|chantier|"
     r"comptab\w*|pharmaceuti\w*|commercial\w*|vente|recrutement|"
-    r"ressources humaines|marketing|copywriter|graphic designer"
+    r"ressources humaines|marketing|copywriter|graphic designer|"
+    r"tr[eé]sorerie|administration et finance|directeur financier|"
+    r"contr[oô]leur de gestion"
     r")(?![a-z0-9_+#])"
+)
+_FINANCE_NON_TECH_RE = re.compile(
+    r"(?<![a-z0-9_+#.])("
+    r"tr[eé]sorerie|administration et finance|directeur financier|contr[oô]leur de gestion"
+    r")(?![a-z0-9_+#])"
+)
+_CORE_ENG_STACK_RE = re.compile(
+    r"(?<![a-z0-9_+#.])("
+    r"python|java|javascript|typescript|c#|c\+\+|docker|kubernetes|k8s|"
+    r"react|angular|next\.js|node\.js|spring|django|fastapi|linux|git|"
+    r"aws|azure|postgresql|terraform|ansible"
+    r")(?![a-z0-9_+#]|\.[a-z0-9])"
 )
 _TECH_TITLE_RE = re.compile(
     r"(?<![a-z0-9_+#.])("
@@ -149,16 +164,29 @@ def detect_language(text: str) -> str:
 
 def is_tech_job(title: str, category: str | None, description: str = "") -> bool:
     """Return True when a job posting represents a software, data, IT, or cloud role."""
+    if not title.strip() and not description.strip():
+        return False
     if category in _TECH_CATEGORIES:
         return True
     norm_title = _normalize_text_for_matching(title)
     norm_combined = _normalize_text_for_matching(f"{title}\n{description}")
-    stack_hits = {match.group(0) for match in _STACK_KEYWORD_RE.finditer(norm_combined)}
     title_is_tech = bool(_TECH_TITLE_RE.search(norm_title))
     title_is_non_tech = bool(_NON_TECH_TITLE_RE.search(norm_title))
     if title_is_non_tech and not title_is_tech:
-        return len(stack_hits) >= 3
+        core_hits = {match.group(0) for match in _CORE_ENG_STACK_RE.finditer(norm_combined)}
+        return len(core_hits) >= 3
+    stack_hits = {match.group(0) for match in _STACK_KEYWORD_RE.finditer(norm_combined)}
     return title_is_tech or len(stack_hits) >= 2
+
+
+def is_clean_catalog_role(title: str, description: str, skill_uris: Sequence[str]) -> bool:
+    """Return True if a catalog role has a non-blank title, skills, and tech scope."""
+    if not title.strip() or not skill_uris:
+        return False
+    norm_title = _normalize_text_for_matching(title)
+    if _FINANCE_NON_TECH_RE.search(norm_title) and not _TECH_TITLE_RE.search(norm_title):
+        return False
+    return is_tech_job(title, None, description)
 
 
 def assign_grouped_split(
