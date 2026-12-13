@@ -177,8 +177,14 @@ class AnalysisService:
             processed_dir / "dz_skill_demand.parquet",
             jobs_parquet=processed_dir / "algerian_tech_jobs.parquet",
         )
+        artifact_catalog = artifacts_dir / "role_catalog.parquet"
+        catalog_path = (
+            artifact_catalog
+            if artifact_catalog.exists()
+            else processed_dir / "role_catalog.parquet"
+        )
         catalog = load_filtered_role_catalog(
-            catalog_path=artifacts_dir / "role_catalog.parquet",
+            catalog_path=catalog_path,
             embeddings_path=artifacts_dir / "role_embeddings.npy",
         )
         return cls(resolver=resolver, demand=demand, catalog=catalog)
@@ -214,7 +220,8 @@ class AnalysisService:
         precomputed: NDArray[np.float32] | None,
     ) -> tuple[TextEncoder, NDArray[np.float32] | None]:
         if encoder_mode == "bge-m3":
-            return SentenceTransformerEncoder(), precomputed
+            usable = precomputed if precomputed is not None and precomputed.shape[1] > 0 else None
+            return SentenceTransformerEncoder(), usable
         if encoder_mode == "tfidf":
             tfidf = TfidfEncoder().fit([f"{r.title}\n{r.description}" for r in roles])
             role_vecs = tfidf.encode([f"{r.title}\n{r.description}" for r in roles])

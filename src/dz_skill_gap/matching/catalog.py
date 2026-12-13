@@ -19,18 +19,37 @@ class RoleCatalogData:
     dropped_count: int
 
 
+def _load_embeddings(
+    embeddings_path: Path | None, expected_rows: int
+) -> NDArray[np.float32] | None:
+    if embeddings_path is None or not embeddings_path.exists():
+        return None
+    embeddings = np.asarray(np.load(embeddings_path), dtype=np.float32)
+    if expected_rows != int(embeddings.shape[0]):
+        raise ValueError(
+            f"Catalog rows ({expected_rows}) do not match embeddings ({embeddings.shape[0]})."
+        )
+    return embeddings
+
+
+def _slice_embeddings(
+    embeddings: NDArray[np.float32] | None, keep_indices: list[int]
+) -> NDArray[np.float32]:
+    if embeddings is None:
+        return np.zeros((len(keep_indices), 0), dtype=np.float32)
+    if keep_indices:
+        return np.asarray(embeddings[keep_indices], dtype=np.float32)
+    return np.zeros((0, embeddings.shape[1]), dtype=np.float32)
+
+
 def load_filtered_role_catalog(
     catalog_path: Path = Path("artifacts/role_catalog.parquet"),
-    embeddings_path: Path = Path("artifacts/role_embeddings.npy"),
+    embeddings_path: Path | None = Path("artifacts/role_embeddings.npy"),
     source_filter: str | None = None,
 ) -> RoleCatalogData:
-    """Load role catalog and embeddings while filtering blank, 0-skill, and finance rows."""
+    """Load role catalog and optional embeddings while filtering invalid rows."""
     catalog = pl.read_parquet(catalog_path)
-    embeddings = np.asarray(np.load(embeddings_path), dtype=np.float32)
-    if catalog.height != int(embeddings.shape[0]):
-        raise ValueError(
-            f"Catalog rows ({catalog.height}) do not match embeddings ({embeddings.shape[0]})."
-        )
+    embeddings = _load_embeddings(embeddings_path, catalog.height)
     roles: list[RoleProfile] = []
     sources: list[str] = []
     keep_indices: list[int] = []
@@ -56,14 +75,9 @@ def load_filtered_role_catalog(
                 required_skill_uris=uris,
             )
         )
-    filtered_embeddings = (
-        np.asarray(embeddings[keep_indices], dtype=np.float32)
-        if keep_indices
-        else np.zeros((0, embeddings.shape[1]), dtype=np.float32)
-    )
     return RoleCatalogData(
         roles=tuple(roles),
         sources=tuple(sources),
-        embeddings=filtered_embeddings,
+        embeddings=_slice_embeddings(embeddings, keep_indices),
         dropped_count=catalog.height - len(keep_indices),
     )

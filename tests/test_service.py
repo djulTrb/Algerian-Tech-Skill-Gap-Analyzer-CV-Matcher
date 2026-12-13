@@ -208,3 +208,13 @@ def test_compute_match_assessment_tiers_en_and_fr() -> None:
     assert moderate[2] == "Alignement moyen"
     assert weak[2] == "Alignement faible"
     assert weak[1] == pytest.approx(9.1)
+
+
+def test_service_from_paths_falls_back_to_processed_catalog(tmp_path: Path) -> None:
+    processed_dir, artifacts_dir = _build_fixture_env(tmp_path)
+    (artifacts_dir / "role_catalog.parquet").replace(processed_dir / "role_catalog.parquet")
+    (artifacts_dir / "role_embeddings.npy").unlink()
+    service = AnalysisService.from_paths(processed_dir=processed_dir, artifacts_dir=artifacts_dir)
+    assert service.catalog.embeddings.shape == (2, 0)
+    result = service.analyze_cv("Skills\nPython, SQL", encoder_mode="tfidf")
+    assert result.target_role in {"ML Engineer", "Backend Python Developer"}

@@ -6,6 +6,8 @@ build-backend = "hatchling.build"
 name = "dz-skill-gap"
 version = "0.1.0"
 description = "Algerian Graduate Tech-Skill Gap Analyzer & Automated CV Matcher"
+readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.11"
 dependencies = [
     "huggingface-hub>=0.25",
